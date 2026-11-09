@@ -12,7 +12,8 @@ name: Release (reusable)
 # Recovery: a failed publish job is re-run with "Re-run failed jobs". Its inputs are this run's
 # artifacts, kept until the job that consumes them succeeds (and for at most the 7 days the
 # binding artifacts are retained) -- past that, the remedy is the next patch release, as it is
-# for crates.io.
+# for crates.io. NuGet goes through the organization's central publisher (see publish-nuget),
+# which needs the calling parser registered there; no NuGet key is held here.
 
 on:
   workflow_call:
@@ -49,8 +50,6 @@ on:
       NPM_TOKEN:
         required: true
       PYPI_API_TOKEN:
-        required: true
-      NUGET_API_KEY:
         required: true
 
 env:
@@ -541,30 +540,35 @@ jobs:
             python-wheel
             python-sdist
 
+  # NuGet is published by the organization's central publisher (iyulab/nuget-publish), which
+  # holds the only trust policy on nuget.org: no NuGet credential lives in this repository or in
+  # a parser's. This job asks it to push the package binding-tests built in this run, and waits
+  # for the answer. The publisher checks the *top-level* run -- the parser's release.yml, not this
+  # file -- against its allowlist (repository, workflow file name, package ids), so a parser must
+  # be registered there before its first release through this job. Pinned to a commit: the
+  # publisher is the last gate before an irreversible push, and a moving ref would let it change
+  # underneath a release.
   publish-nuget:
     name: Publish to NuGet
     needs: [check-version, create-release]
     if: needs.check-version.outputs.should_release == 'true'
+    permissions: {}
+    uses: iyulab/nuget-publish/.github/workflows/request.yml@de1e58c8bcefaf88f497fcb58899a1c6e84f4e29 # main
+    with:
+      artifact: nuget-package
+    secrets: inherit
+
+  # A job that calls a workflow has no steps, so the package is deleted by the job after it, and
+  # only once the publish succeeded -- a failed publish can still be re-run from its artifact.
+  delete-nuget-package:
+    name: Delete the published NuGet package
+    needs: publish-nuget
+    if: needs.publish-nuget.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
-      - name: Download NuGet package
-        uses: actions/download-artifact@v4
-        with:
-          name: nuget-package
-          path: ./
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      # --skip-duplicate: see publish-pypi.
-      - name: Publish to NuGet
-        run: dotnet nuget push "*.nupkg" --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
-
       - name: Delete published artifacts
         uses: geekyeggo/delete-artifact@v5
         with:
