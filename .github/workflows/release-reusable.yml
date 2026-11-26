@@ -303,7 +303,9 @@ jobs:
     name: Binding Tests
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
-    uses: iyulab/unparser-shared/.github/workflows/bindings-reusable.yml@main
+    # Pinned, like every caller of this file: the commit that last changed the bindings
+    # workflow. Move it when that file changes.
+    uses: iyulab/unparser-shared/.github/workflows/bindings-reusable.yml@b397ec1f39e916d438ee9f3bd5e28622cedc8c62 # main
     with:
       package-name: ${{ inputs.package-name }}
       csharp-project-name: ${{ inputs.csharp-project-name }}
