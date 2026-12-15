@@ -6,7 +6,6 @@ authors = ["iyulab"]
 license = "MIT"
 description = "Shared plumbing for the un* document extraction family — C-ABI conventions today; markdown refine and VLM/AI capabilities land as opt-in features"
 repository = "https://github.com/iyulab/unparser-shared"
-homepage = "https://github.com/iyulab/unparser-shared"
 documentation = "https://docs.rs/unparser-shared"
 readme = "README.md"
 keywords = ["ffi", "c-abi", "error-handling", "document", "extraction"]
