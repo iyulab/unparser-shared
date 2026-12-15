@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- **`fs_path`: I/O errors that name the path they failed on.** `fs_path::named(action, path,
+  error)` gives an `io::Error` reading `cannot <action> '<path>': <error>`, with the kind kept and
+  the original error as its source; `create_dir_all`, `write` and `create` are the `std::fs` calls
+  of a command-line tool's output built on it. At the crate root, without dependencies.
+
 ### Changed
 
 - **`refine` uses `pulldown-cmark-to-cmark` 23.** The serializer is given the options the events

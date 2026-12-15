@@ -23,8 +23,8 @@
 //!   how RFC 4180 quotes a field and where a merged cell's value goes on a CSV grid ([`csv`] —
 //!   its `Cell` is the writer's input shape, not a document model).
 //! - **The crate root has no dependencies.** Three published cdylibs link it statically, so
-//!   a dependency here is a dependency in all of them. Everything in [`csv`], [`ffi`], [`kind`],
-//!   [`markdown`] and [`scaffold`] is `std`-only. Optional capabilities each bring their own dependency
+//!   a dependency here is a dependency in all of them. Everything in [`csv`], [`ffi`],
+//!   [`fs_path`], [`kind`], [`markdown`] and [`scaffold`] is `std`-only. Optional capabilities each bring their own dependency
 //!   behind their own feature flag instead of widening this baseline.
 //!
 //! It is `std`-only at the root — [`ffi::LastErrorSlot`] holds a `CString` and lives in a
@@ -43,6 +43,9 @@
 //!   future ones from colliding. Read its docs before adding a kind anywhere.
 //! - [`ffi`] — [`ffi::LastErrorSlot`], the [`ffi::catch`] panic guard, and the macros that
 //!   export the ABI over them.
+//! - [`fs_path`] — I/O errors that name the path they failed on: [`fs_path::named`], and the
+//!   output calls of a command-line tool ([`fs_path::create_dir_all`], [`fs_path::write`],
+//!   [`fs_path::create`]) built on it.
 //! - [`markdown`] — CommonMark syntax facts the Markdown writers share:
 //!   [`markdown::emphasis_span`], the part of a styled run emphasis delimiters can wrap;
 //!   [`markdown::image`], [`markdown::link`] and [`markdown::link_destination`], which write a
@@ -118,6 +121,7 @@ pub mod ai;
 pub mod cli_update;
 pub mod csv;
 pub mod ffi;
+pub mod fs_path;
 pub mod grid;
 pub mod inflate;
 pub mod kind;
