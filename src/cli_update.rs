@@ -270,7 +270,7 @@ impl UpdateCheck {
 struct PlatformInfo {
     /// Human-friendly OS name (windows, linux, macos)
     os_name: &'static str,
-    /// Human-friendly arch name (x86_64, aarch64, x86_64-musl)
+    /// Human-friendly arch name (x86_64, aarch64, x86_64-musl, aarch64-musl)
     arch_name: &'static str,
     /// Rust target triple (x86_64-pc-windows-msvc, etc.)
     target_triple: &'static str,
@@ -302,6 +302,14 @@ fn platform_for(os: &'static str, arch: &'static str, musl: bool) -> PlatformInf
             "x86_64-unknown-linux-musl",
             "tar.gz",
         ),
+        ("linux", "aarch64", false) => ("linux", "aarch64", "aarch64-unknown-linux-gnu", "tar.gz"),
+        ("linux", "aarch64", true) => (
+            "linux",
+            "aarch64-musl",
+            "aarch64-unknown-linux-musl",
+            "tar.gz",
+        ),
+        ("windows", "aarch64", _) => ("windows", "aarch64", "aarch64-pc-windows-msvc", "zip"),
         ("macos", "x86_64", _) => ("macos", "x86_64", "x86_64-apple-darwin", "tar.gz"),
         ("macos", "aarch64", _) => ("macos", "aarch64", "aarch64-apple-darwin", "tar.gz"),
         // No release archive is built for anything else; "unknown" matches no asset.
@@ -621,6 +629,24 @@ mod tests {
                 "x86_64",
                 true,
                 "undoc-linux-x86_64-musl-v0.9.0.tar.gz",
+            ),
+            (
+                "windows",
+                "aarch64",
+                false,
+                "undoc-windows-aarch64-v0.9.0.zip",
+            ),
+            (
+                "linux",
+                "aarch64",
+                false,
+                "undoc-linux-aarch64-v0.9.0.tar.gz",
+            ),
+            (
+                "linux",
+                "aarch64",
+                true,
+                "undoc-linux-aarch64-musl-v0.9.0.tar.gz",
             ),
             ("macos", "x86_64", false, "undoc-macos-x86_64-v0.9.0.tar.gz"),
             (

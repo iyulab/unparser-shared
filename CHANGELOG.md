@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`cli-update` knows the arm64 archives**: Linux on arm64 (glibc and musl) and Windows on arm64 name
+  their own, where they matched none.
+
 ## 0.13.0
 
 ### Added
