@@ -98,7 +98,8 @@ jobs:
         # All three, because this crate is linked into cdylibs shipped for all
         # three — and its one piece of platform-sensitive code is a
         # thread_local holding a CString.
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # The arm64 machines run what the release ships for them (linux-arm64, win-arm64).
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest]
 
     steps:
       - uses: actions/checkout@v4
@@ -114,9 +115,9 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-${{ runner.arch }}-cargo-
 
       - name: Run tests (default features)
         run: cargo test

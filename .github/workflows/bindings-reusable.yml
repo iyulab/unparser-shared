@@ -34,9 +34,12 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  # The oldest glibc the linux-x64 (gnu) library may require; release-reusable.yml declares the same
+  # The oldest glibc the Linux (gnu) libraries may require; release-reusable.yml declares the same
   # value, explains it, and runs the same "Check the glibc floor" step on its own builds.
   GLIBC_FLOOR: '2.35'
+  # As in release-reusable.yml.
+  CC_x86_64_unknown_linux_musl: musl-gcc
+  CC_aarch64_unknown_linux_musl: musl-gcc
 
 jobs:
   build-native:
@@ -58,10 +61,24 @@ jobs:
             target: x86_64-unknown-linux-musl
             artifact: lib${{ inputs.package-name }}.so
             runtime: linux-musl-x64
+          # The arm64 builds run on arm64 machines, not cross-compiled: what is built is then loaded
+          # and tested on the same kind of machine (test-python, test-nuget).
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            artifact: lib${{ inputs.package-name }}.so
+            runtime: linux-arm64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            artifact: lib${{ inputs.package-name }}.so
+            runtime: linux-musl-arm64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             artifact: ${{ inputs.package-name }}.dll
             runtime: win-x64
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            artifact: ${{ inputs.package-name }}.dll
+            runtime: win-arm64
           - os: macos-latest
             target: x86_64-apple-darwin
             artifact: lib${{ inputs.package-name }}.dylib
@@ -89,7 +106,7 @@ jobs:
           RUSTFLAGS: ${{ contains(matrix.target, 'musl') && '-C target-feature=-crt-static' || '' }}
 
       - name: Check the glibc floor
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        if: endsWith(matrix.target, '-linux-gnu')
         shell: bash
         env:
           CHECKED_FILE: target/${{ matrix.target }}/release/${{ matrix.artifact }}
@@ -134,18 +151,15 @@ jobs:
           pattern: native-*
           path: ./native-libs/
 
+      # One directory per build-native entry, named by its runtime id.
       - name: Copy native libraries to package
         run: |
-          mkdir -p bindings/python/src/${{ inputs.package-name }}/lib/linux-x64
-          mkdir -p bindings/python/src/${{ inputs.package-name }}/lib/linux-musl-x64
-          mkdir -p bindings/python/src/${{ inputs.package-name }}/lib/win-x64
-          mkdir -p bindings/python/src/${{ inputs.package-name }}/lib/osx-x64
-          mkdir -p bindings/python/src/${{ inputs.package-name }}/lib/osx-arm64
-          cp ./native-libs/native-linux-x64/* bindings/python/src/${{ inputs.package-name }}/lib/linux-x64/
-          cp ./native-libs/native-linux-musl-x64/* bindings/python/src/${{ inputs.package-name }}/lib/linux-musl-x64/
-          cp ./native-libs/native-win-x64/* bindings/python/src/${{ inputs.package-name }}/lib/win-x64/
-          cp ./native-libs/native-osx-x64/* bindings/python/src/${{ inputs.package-name }}/lib/osx-x64/
-          cp ./native-libs/native-osx-arm64/* bindings/python/src/${{ inputs.package-name }}/lib/osx-arm64/
+          set -euo pipefail
+          for dir in ./native-libs/native-*; do
+            dest="bindings/python/src/${{ inputs.package-name }}/lib/${dir##*/native-}"
+            mkdir -p "$dest"
+            cp "$dir"/* "$dest/"
+          done
           echo "Native libraries:"
           find bindings/python/src/${{ inputs.package-name }}/lib -type f
 
@@ -192,47 +206,40 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Create runtime directories
+      - name: Download all native libraries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: ./native-libs/
+
+      - name: Copy native libraries to package
         run: |
-          mkdir -p bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/win-x64/native
-          mkdir -p bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/linux-x64/native
-          mkdir -p bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/linux-musl-x64/native
-          mkdir -p bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/osx-x64/native
-          mkdir -p bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/osx-arm64/native
-
-      - name: Download Windows native library
-        uses: actions/download-artifact@v4
-        with:
-          name: native-win-x64
-          path: bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/win-x64/native/
-
-      - name: Download Linux native library
-        uses: actions/download-artifact@v4
-        with:
-          name: native-linux-x64
-          path: bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/linux-x64/native/
-
-      - name: Download Linux musl native library
-        uses: actions/download-artifact@v4
-        with:
-          name: native-linux-musl-x64
-          path: bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/linux-musl-x64/native/
-
-      - name: Download macOS x64 native library
-        uses: actions/download-artifact@v4
-        with:
-          name: native-osx-x64
-          path: bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/osx-x64/native/
-
-      - name: Download macOS ARM64 native library
-        uses: actions/download-artifact@v4
-        with:
-          name: native-osx-arm64
-          path: bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/osx-arm64/native/
+          set -euo pipefail
+          for dir in ./native-libs/native-*; do
+            dest="bindings/csharp/${{ inputs.csharp-project-name }}/runtimes/${dir##*/native-}/native"
+            mkdir -p "$dest"
+            cp "$dir"/* "$dest/"
+          done
+          echo "Native libraries:"
+          find bindings/csharp/${{ inputs.csharp-project-name }}/runtimes -type f
 
       - name: Build NuGet package
         working-directory: bindings/csharp
         run: dotnet pack ${{ inputs.csharp-project-name }}/${{ inputs.csharp-project-name }}.csproj -c Release -o ./artifacts
+
+      # The project lists each library by path and skips one that is absent, so a runtime id
+      # missing from that list would be built and then left out without a word.
+      - name: Check that the package holds every native library
+        run: |
+          set -euo pipefail
+          listing=$(unzip -Z1 bindings/csharp/artifacts/*.nupkg)
+          for dir in ./native-libs/native-*; do
+            for lib in "$dir"/*; do
+              entry="runtimes/${dir##*/native-}/native/${lib##*/}"
+              grep -qxF "$entry" <<< "$listing" \
+                || { echo "::error::the NuGet package lacks $entry"; exit 1; }
+            done
+          done
 
       - name: Upload NuGet package
         uses: actions/upload-artifact@v4
@@ -248,7 +255,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest]
         python-version: ['3.11']
 
     steps:
@@ -337,7 +344,7 @@ jobs:
           done
 
       - name: Stage native library at shipping runtime path (Unix)
-        if: ${{ inputs.nuget-staging-mode == 'runtime-rid' && matrix.os != 'windows-latest' }}
+        if: ${{ inputs.nuget-staging-mode == 'runtime-rid' && !startsWith(matrix.os, 'windows') }}
         shell: bash
         run: |
           # NativeLibraryTests asserts the library is loaded from the
@@ -353,7 +360,7 @@ jobs:
           done
 
       - name: Stage native library at shipping runtime path (Windows)
-        if: ${{ inputs.nuget-staging-mode == 'runtime-rid' && matrix.os == 'windows-latest' }}
+        if: ${{ inputs.nuget-staging-mode == 'runtime-rid' && startsWith(matrix.os, 'windows') }}
         shell: pwsh
         run: |
           # Stage the native library under runtimes/<rid>/native/ so it does
