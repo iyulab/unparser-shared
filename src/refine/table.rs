@@ -94,7 +94,7 @@ use std::ops::Range;
 pub(crate) fn recover_missing_separators(content: &str) -> String {
     let lines: Vec<&str> = content.split_inclusive('\n').collect();
     let mut out = String::with_capacity(content.len());
-    let mut in_fence = false;
+    let mut fence: Option<Fence> = None;
     let mut prev_blank = true; // start of document counts as a block boundary
     let mut i = 0;
 
@@ -104,21 +104,21 @@ pub(crate) fn recover_missing_separators(content: &str) -> String {
         let at_boundary = prev_blank;
         prev_blank = text.trim().is_empty();
 
-        if is_fence_delimiter(text) {
-            let was_in_fence = in_fence;
-            in_fence = !in_fence;
-            out.push_str(raw);
-            i += 1;
-            if was_in_fence {
-                // Just closed a fence: unlike a paragraph or list item, a
-                // fence has no lazy-continuation hazard — whatever follows
-                // always starts a fresh block, blank line or not.
+        if let Some(open) = &fence {
+            if open.is_closed_by(text) {
+                fence = None;
+                // Unlike a paragraph or list item, a fence has no lazy-continuation
+                // hazard — whatever follows always starts a fresh block, blank line
+                // or not.
                 prev_blank = true;
             }
+            out.push_str(raw);
+            i += 1;
             continue;
         }
 
-        if in_fence {
+        fence = Fence::opened_by(text);
+        if fence.is_some() {
             out.push_str(raw);
             i += 1;
             continue;
@@ -313,9 +313,28 @@ fn line_terminator(line: &str) -> &'static str {
     }
 }
 
-fn is_fence_delimiter(text: &str) -> bool {
-    let t = text.trim_start();
-    t.starts_with("```") || t.starts_with("~~~")
+/// An open code fence. What closes it depends on what opened it (CommonMark §4.5).
+struct Fence {
+    marker: char,
+    length: usize,
+}
+
+impl Fence {
+    /// The fence `text` opens: three or more backticks or tildes. The rest of a backtick
+    /// fence's line holds no backtick — a line that does starts with a code span.
+    fn opened_by(text: &str) -> Option<Self> {
+        let text = text.trim_start();
+        let marker = text.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+        let info = text.trim_start_matches(marker);
+        let length = text.len() - info.len();
+        (length >= 3 && (marker == '~' || !info.contains('`'))).then_some(Self { marker, length })
+    }
+
+    /// Whether `text` closes this fence: the same character, at least as many, nothing after.
+    fn is_closed_by(&self, text: &str) -> bool {
+        let text = text.trim();
+        text.len() >= self.length && text.chars().all(|c| c == self.marker)
+    }
 }
 
 /// Splits `text` on **unescaped** `|` characters — a `\|` is literal cell
@@ -415,8 +434,37 @@ mod tests {
 
     #[test]
     fn does_not_touch_pipes_inside_a_fenced_code_block() {
-        let input = "```\n| not | a | table |\n| still | not |\n```\n";
+        let input = "```\n| not | a | table |\n| still | not | one |\n```\n";
         assert_eq!(recover_missing_separators(input), input);
+    }
+
+    #[test]
+    fn a_shorter_fence_inside_a_longer_one_is_code() {
+        // The inner run neither closes the block nor, unpaired, leaves the rest of the
+        // document read as code.
+        let code = "````\n```\n| not | a | table |\n| still | not | one |\n````\n";
+        let input = format!("{code}\n| a | b |\n| 1 | 2 |\n");
+        let expected = format!("{code}\n| a | b |\n| --- | --- |\n| 1 | 2 |\n");
+        assert_eq!(recover_missing_separators(&input), expected);
+    }
+
+    #[test]
+    fn a_fence_is_closed_only_by_its_own_character() {
+        let input = "```\n~~~\n| not | a | table |\n| still | not | one |\n```\n";
+        assert_eq!(recover_missing_separators(input), input);
+    }
+
+    #[test]
+    fn a_fence_with_an_info_string_does_not_close_one() {
+        let input = "```\n```text\n| not | a | table |\n| still | not | one |\n```\n";
+        assert_eq!(recover_missing_separators(input), input);
+    }
+
+    #[test]
+    fn a_line_starting_with_a_code_span_opens_no_fence() {
+        let input = "```x``` is a code span.\n\n| a | b |\n| 1 | 2 |\n";
+        let expected = "```x``` is a code span.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n";
+        assert_eq!(recover_missing_separators(input), expected);
     }
 
     #[test]

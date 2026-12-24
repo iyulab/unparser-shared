@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`refine` no longer writes a table separator into code.** The pass that restores a table's
+  missing separator row took every line starting with three backticks or tildes as opening or
+  closing a fence, so code holding a fence of its own -- inside a longer fence, or one of the other
+  character -- was read as prose from there on and a `| --- |` row was added to it; a line that
+  began with a code span such as `` ```x``` `` had the rest of the document read as code. A fence is now
+  closed by its own character, at least as many, with nothing after it (CommonMark §4.5).
+
 ## 0.13.1
 
 ### Added
